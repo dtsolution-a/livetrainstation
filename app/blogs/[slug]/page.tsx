@@ -11,6 +11,8 @@ import { pageLang } from '@/lib/server/lang-pref';
 import BlogLangSwitcher from '@/components/BlogLangSwitcher';
 import { renderMarkdown } from '@/lib/markdown';
 import PlayStoreCta from '@/components/PlayStoreCta';
+import AuthorBox, { AuthorAvatar } from '@/components/AuthorBox';
+import { authorOf, isBy } from '@/lib/server/authors';
 
 export const dynamic = 'force-dynamic';
 
@@ -51,6 +53,8 @@ export default async function BlogPostPage({ params, searchParams }: Props) {
   const prev = nav(idx > 0 ? posts[idx - 1] : null);
   const next = nav(idx >= 0 && idx < posts.length - 1 ? posts[idx + 1] : null);
   const html = renderMarkdown(post.content);
+  const profile = authorOf(post0);
+  const byCount = profile ? all.filter((p) => isBy(p, profile)).length : 0;
 
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 py-10 animate-fade-in">
@@ -73,7 +77,13 @@ export default async function BlogPostPage({ params, searchParams }: Props) {
       <h1 className="font-heading text-[28px] md:text-4xl font-extrabold text-[var(--text)] leading-[1.2] tracking-tight mb-4">{post.title}</h1>
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-[var(--muted)] mb-5">
-        <span className="flex items-center gap-1.5"><User size={14} /> {post.author}</span>
+        {profile ? (
+          <Link href={`/authors/${profile.slug}`} className="flex items-center gap-2 font-semibold text-[var(--text)] hover:text-[var(--primary)] transition-colors">
+            <AuthorAvatar author={profile} size={28} /> {profile.name}
+          </Link>
+        ) : (
+          <span className="flex items-center gap-1.5"><User size={14} /> {post.author}</span>
+        )}
         <span className="flex items-center gap-1.5">
           <Calendar size={14} /> {new Date(publicDate(post)).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })}
         </span>
@@ -95,6 +105,8 @@ export default async function BlogPostPage({ params, searchParams }: Props) {
       )}
 
       <article className="max-w-none" dangerouslySetInnerHTML={{ __html: html }} />
+
+      {profile && <AuthorBox author={profile} postCount={byCount} />}
 
       <div className="mt-12 p-6 rounded-2xl bg-[var(--primary)]/10 border border-[var(--primary)]/20">
         <h3 className="font-heading font-bold text-lg mb-2">Try Live Train Station Now</h3>

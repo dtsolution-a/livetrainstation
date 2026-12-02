@@ -15,11 +15,11 @@ const emptyTexts = (): Texts => Object.fromEntries(LANGS.map((l) => [l.code, { .
 const hasText = (t: Text) => !!(t.title.trim() || t.excerpt.trim() || t.content.trim());
 
 interface PostForm {
-  slug: string; tag: string; author: string;
+  slug: string; tag: string; author: string; authorId: string;
   status: 'draft' | 'published' | 'scheduled'; scheduledFor: string; featured: boolean; coverImage: string; noindex: boolean;
 }
 const EMPTY: PostForm = {
-  slug: '', tag: 'Tips', author: '', status: 'draft', scheduledFor: '',
+  slug: '', tag: 'Tips', author: '', authorId: '', status: 'draft', scheduledFor: '',
   featured: false, coverImage: '', noindex: false,
 };
 const TAGS = ['Tips', 'Guide', 'Travel', 'Reference', 'News'];
@@ -42,11 +42,26 @@ export default function PostEditor({ id }: { id?: string }) {
   const [picker, setPicker] = useState<null | 'cover' | 'inline'>(null);
   const [preview, setPreview] = useState(false);
   const [texts, setTexts] = useState<Texts>(emptyTexts());
+  const [authors, setAuthors] = useState<{ id: string; name: string }[]>([]);
   const [lang, setLang] = useState<Lang>('en');
   const t = texts[lang];
   const langName = LANGS.find((l) => l.code === lang)!;
   const setT = <K extends keyof Text>(k: K, v: string) => setTexts((p) => ({ ...p, [lang]: { ...p[lang], [k]: v } }));
   const set = <K extends keyof PostForm>(k: K, v: PostForm[K]) => setF((p) => ({ ...p, [k]: v }));
+
+  useEffect(() => {
+    api<{ authors: { id: string; name: string }[] }>('/authors')
+      .then((r) => {
+        setAuthors(r.authors);
+        // a new post defaults to the author profile that matches the signed-in person, if there is one
+        if (!id) {
+          const me = r.authors.find((a) => a.name.trim().toLowerCase() === session.user.name.trim().toLowerCase());
+          if (me) setF((p) => (p.authorId ? p : { ...p, authorId: me.id, author: me.name }));
+        }
+      })
+      .catch(() => {});
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (!id) return;
@@ -132,7 +147,16 @@ export default function PostEditor({ id }: { id?: string }) {
             <label className="a-field"><span>Address (URL)</span><input className="a-in" value={f.slug} placeholder="auto from the English/Hindi title" onChange={(e) => set('slug', e.target.value)} /><small>/blogs/{f.slug || '…'}</small></label>
             <label className="a-field"><span>Tag</span>
               <select className="a-sel" value={f.tag} onChange={(e) => set('tag', e.target.value)}>{TAGS.map((t) => <option key={t}>{t}</option>)}</select></label>
-            <label className="a-field"><span>Author</span><input className="a-in" value={f.author} onChange={(e) => set('author', e.target.value)} /></label>
+            <label className="a-field"><span>Author</span>
+              <select className="a-sel" value={f.authorId} onChange={(e) => {
+                const a = authors.find((x) => x.id === e.target.value);
+                setF((p) => ({ ...p, authorId: a?.id ?? '', author: a?.name ?? p.author }));
+              }}>
+                <option value="">{f.author ? `${f.author} (no profile)` : 'Choose an author…'}</option>
+                {authors.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+              </select>
+              <small>Shows their photo and bio under the post. <a href="/admin/authors" style={{ textDecoration: 'underline' }}>Manage authors</a></small>
+            </label>
             {canPublish && <label className="a-field"><span>Schedule for</span><input className="a-in" type="datetime-local" value={f.scheduledFor} onChange={(e) => set('scheduledFor', e.target.value)} /><small>Pick a time, then press “Schedule”.</small></label>}
             <label className="a-check"><input type="checkbox" checked={f.featured} onChange={(e) => set('featured', e.target.checked)} /> Featured (top of blog)</label>
           </div>

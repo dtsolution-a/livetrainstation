@@ -14,6 +14,7 @@ import { DATA_DIR, UPLOAD_DIR, BACKUP_DIR } from './config';
 export const COLLECTIONS = {
   users: [] as unknown[],
   posts: [] as unknown[],
+  authors: [] as unknown[],
   media: [] as unknown[],
   audit: [] as unknown[],
   settings: {} as Record<string, unknown>,

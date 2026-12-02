@@ -131,10 +131,7 @@ export default function Footer() {
           }}
         >
           <div style={{ fontSize: 12, color: 'var(--muted)', margin: 0 }}>
-            <p style={{ margin: '0 0 4px' }}>© {new Date().getFullYear()} Live Train Station. All Rights Reserved.</p>
-            <p style={{ margin: 0, fontWeight: 700, color: 'var(--text)' }}>
-              Designed and Developed by <a href="https://dtsolution.in" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--text)', textDecoration: 'underline', textDecorationColor: 'var(--border)' }}>DT Solution</a>
-            </p>
+            <p style={{ margin: 0 }}>© {new Date().getFullYear()} Live Train Station. All Rights Reserved.</p>
           </div>
           <div style={{ fontSize: 12, color: 'var(--muted)', margin: 0, textAlign: 'right' }}>
             <p style={{ margin: '0 0 4px' }}>Data powered by Indian Railways.</p>

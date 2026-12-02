@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { LayoutDashboard, FileText, Image as ImageIcon, Search, Users, ScrollText, UserCircle, LogOut, ExternalLink, Menu, X } from 'lucide-react';
+import { Contact, LayoutDashboard, FileText, Image as ImageIcon, Search, Users, ScrollText, UserCircle, LogOut, ExternalLink, Menu, X } from 'lucide-react';
 import { api, type AdminUser } from './api';
 
 interface Session { user: AdminUser; permissions: string[] }
@@ -23,6 +23,7 @@ export const useAuth = () => {
 const NAV = [
   { href: '/admin', label: 'Dashboard', icon: LayoutDashboard, perm: 'dashboard.read' },
   { href: '/admin/posts', label: 'Blog posts', icon: FileText, perm: 'posts.read' },
+  { href: '/admin/authors', label: 'Authors', icon: Contact, perm: 'posts.read' },
   { href: '/admin/media', label: 'Media', icon: ImageIcon, perm: 'media.read' },
   { href: '/admin/seo', label: 'SEO & settings', icon: Search, perm: 'seo.read' },
   { href: '/admin/users', label: 'Users & roles', icon: Users, perm: 'users.manage' },

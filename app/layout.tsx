@@ -8,7 +8,7 @@ import SiteChrome from "@/components/SiteChrome";
 import { SiteConfigProvider } from "@/components/SiteConfig";
 import ScrollReveal from "@/components/ScrollReveal";
 import { getSettings } from "@/lib/server/settings";
-import { pageMetadata } from "@/lib/server/seo";
+import { jsonLdString, pageMetadata, siteJsonLd } from "@/lib/server/seo";
 
 const bricolage = Bricolage_Grotesque({ subsets: ["latin"], display: "swap", variable: "--font-heading" });
 const poppins = Poppins({ weight: ["400", "500", "600", "700", "800"], subsets: ["latin"], display: "swap", variable: "--font-body" });
@@ -39,7 +39,10 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const { analytics, site } = getSettings();
-  const nonce = (await headers()).get("x-nonce") || undefined;
+  const h = await headers();
+  const nonce = h.get("x-nonce") || undefined;
+  const path = (h.get("x-pathname") || "/").replace(/\/+$/, "") || "/";
+  const structured = siteJsonLd(path);
 
   return (
     <html lang="en" suppressHydrationWarning className={`${bricolage.variable} ${poppins.variable}`}>
@@ -55,6 +58,9 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
           fontFamily: "var(--font-body), sans-serif",
         }}
       >
+        {structured.map((d, i) => (
+          <script key={i} type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(d) }} />
+        ))}
         <ThemeProvider>
           <SiteConfigProvider value={{ playStoreUrl: site.playStoreUrl, showAppBanner: site.showAppBanner }}>
             <ScrollReveal />

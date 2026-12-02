@@ -1,6 +1,7 @@
 import { config } from './config';
 import { publicDate, type Post } from './posts';
 import { localize } from '../blog-lang.ts';
+import { authorOf } from './authors';
 
 /** Absolute URL for something stored as a site path such as /uploads/abc.jpg. */
 const abs = (u: string) => (/^https?:\/\//i.test(u) ? u : u ? `${config.siteUrl}${u.startsWith('/') ? '' : '/'}${u}` : '');
@@ -14,6 +15,11 @@ export interface PublicPostSummary {
   readTime: string;
   readMinutes: number;
   author: string;
+  /** The author's profile (admin → Authors); empty strings when the post has none. */
+  authorPhoto: string;
+  authorRole: string;
+  authorBio: string;
+  authorUrl: string;
   /** ISO date the post went (or goes) live. */
   date: string;
   coverImage: string;
@@ -37,6 +43,7 @@ const absolutizeImages = (md: string) => md.replace(/(!\[[^\]]*\]\()(\/uploads\/
 export function toPublicPost(p: Post, lang: string): PublicPost | undefined {
   const t = localize(p, lang);
   if (!t) return undefined;
+  const profile = authorOf(p);
   return {
     slug: p.slug,
     title: t.title,
@@ -45,6 +52,10 @@ export function toPublicPost(p: Post, lang: string): PublicPost | undefined {
     readTime: `${t.readMinutes} min read`,
     readMinutes: t.readMinutes,
     author: p.author,
+    authorPhoto: abs(profile?.photo ?? ''),
+    authorRole: profile?.role ?? '',
+    authorBio: profile?.bio ?? '',
+    authorUrl: profile ? `${config.siteUrl}/authors/${profile.slug}` : '',
     date: publicDate(p),
     coverImage: abs(p.coverImage),
     featured: p.featured,

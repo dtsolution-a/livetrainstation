@@ -4,6 +4,7 @@ import { can } from './rbac';
 import { readTimeOf, TAGS, type Post, type PostStatus } from './posts';
 import { LANG_CODES, langName, type Lang } from '../langs.ts';
 import { primaryLang, type Translations } from '../blog-lang.ts';
+import { getAuthors } from './authors';
 
 const iso = (v: unknown): string | null => {
   if (typeof v !== 'string' || !v) return null;
@@ -72,6 +73,11 @@ export function buildPost(input: Record<string, unknown>, user: User, existing?:
   }
 
   const tag = str(input.tag, 30) || TAGS[0];
+
+  // Author: a chosen profile wins (its name is copied into `author`); otherwise keep a typed name.
+  const authorId = str(input.authorId, 40);
+  const profile = authorId ? getAuthors().find((a) => a.id === authorId) : undefined;
+  if (authorId && !profile) throw bad('That author no longer exists. Pick another one.');
   return {
     slug,
     title,
@@ -80,7 +86,8 @@ export function buildPost(input: Record<string, unknown>, user: User, existing?:
     translations,
     tag,
     readTime: readTimeOf(content),
-    author: str(input.author, 80) || user.name,
+    author: profile?.name || str(input.author, 80) || user.name,
+    authorId: profile?.id || '',
     status,
     publishedAt,
     scheduledFor,

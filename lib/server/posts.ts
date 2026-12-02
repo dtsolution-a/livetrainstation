@@ -13,6 +13,8 @@ export interface Post {
   tag: string;
   readTime: string;
   author: string;
+  /** Id of the author profile (admin → Authors); `author` keeps the display name either way. */
+  authorId?: string;
   status: PostStatus;
   publishedAt: string | null;
   scheduledFor: string | null;

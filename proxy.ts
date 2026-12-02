@@ -47,6 +47,12 @@ function appIntentUrl(req: NextRequest): string | null {
 export function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
+  // One address per page for search engines: www.example.com -> example.com (permanent).
+  const host = (req.headers.get('x-forwarded-host') || req.headers.get('host') || '').toLowerCase();
+  if (host === `www.${SITE.host}`) {
+    return NextResponse.redirect(new URL(`${pathname}${req.nextUrl.search}`, SITE.origin), 308);
+  }
+
   // 1. Redirects managed in the admin panel (public pages only).
   if ((req.method === 'GET' || req.method === 'HEAD') && !/^\/(api|admin|uploads|_next)(\/|$)/.test(pathname)) {
     const norm = pathname.replace(/\/+$/, '') || '/';
