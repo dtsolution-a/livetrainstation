@@ -192,7 +192,7 @@ export function articleJsonLd(post: Post, lang = 'en') {
   return [
     {
       '@context': 'https://schema.org',
-      '@type': 'BlogPosting',
+      '@type': post.tag === 'News' ? 'NewsArticle' : 'BlogPosting',
       inLanguage: t?.lang ?? 'en',
       headline: (t?.title ?? post.title).slice(0, 110),
       description: t?.seoDescription || t?.excerpt || post.seoDescription || post.excerpt,

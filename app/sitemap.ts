@@ -13,21 +13,21 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const s = getSettings();
   const base = config.siteUrl;
 
+  const all = (await getPublishedPosts()).filter((p) => !p.noindex);
+  // The blog list really does change when a post changes; other pages get no invented date.
+  const newest = all.length ? new Date(Math.max(...all.map((p) => new Date(p.updatedAt).getTime()))) : undefined;
+
+  // Google ignores <priority> and <changefreq>, so they are left out; <lastmod> only where it is true.
   const pages: MetadataRoute.Sitemap = SEO_PAGES.filter((p) => !s.seo.pages[p.path]?.noindex).map((p) => ({
     url: `${base}${p.path}`, // '/' keeps its slash so it matches the canonical
-    changeFrequency: p.path === '/' ? 'daily' : 'weekly',
-    priority: p.path === '/' ? 1 : p.path === '/blogs' ? 0.8 : 0.7,
+    ...(p.path === '/blogs' && newest ? { lastModified: newest } : {}),
   }));
-
-  const all = (await getPublishedPosts()).filter((p) => !p.noindex);
 
   const posts: MetadataRoute.Sitemap = all.map((p) => {
     const langs = availableLangs(p);
     return {
       url: `${base}${postPath(p.slug, 'en')}`,
       lastModified: new Date(p.updatedAt),
-      changeFrequency: 'monthly',
-      priority: 0.6,
       ...(p.coverImage ? { images: [abs(p.coverImage)] } : {}),
       ...(langs.length > 1
         ? { alternates: { languages: Object.fromEntries(langs.map((l) => [l, `${base}${postPath(p.slug, l)}`])) } }
@@ -41,8 +41,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     .map(({ a, mine }) => ({
       url: `${base}/authors/${a.slug}`,
       lastModified: new Date(Math.max(new Date(a.updatedAt).getTime(), ...mine.map((p) => new Date(p.updatedAt).getTime()))),
-      changeFrequency: 'monthly' as const,
-      priority: 0.4,
       ...(a.photo ? { images: [abs(a.photo)] } : {}),
     }));
 

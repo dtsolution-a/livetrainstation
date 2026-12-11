@@ -12,7 +12,7 @@ export default function robots(): MetadataRoute.Robots {
       // Everything public is open; the admin panel and the JSON API are not for search engines.
       { userAgent: '*', allow: ['/', '/uploads/', '/_next/static/'], disallow: ['/admin', '/api/'] },
     ],
-    sitemap: `${config.siteUrl}/sitemap.xml`,
+    sitemap: [`${config.siteUrl}/sitemap.xml`, `${config.siteUrl}/news-sitemap.xml`],
     host: config.siteUrl,
   };
 }
