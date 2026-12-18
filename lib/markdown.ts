@@ -17,6 +17,56 @@ const safeImg = (u: string) => {
   return /^(https:\/\/|\/uploads\/)/i.test(url) ? esc(url) : '';
 };
 
+/** The 11-character video id from a YouTube watch / share / shorts / embed / live link, else null. */
+export function youtubeId(raw: string): { id: string; start: number } | null {
+  let u: URL;
+  try { u = new URL(raw.trim()); } catch { return null; }
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
+  const host = u.hostname.replace(/^(www|m|music)\./, '');
+  let id = '';
+  if (host === 'youtu.be') id = u.pathname.slice(1).split('/')[0];
+  else if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
+    const m = /^\/(?:shorts|embed|live|v)\/([\w-]{11})/.exec(u.pathname);
+    id = m ? m[1] : u.pathname === '/watch' ? (u.searchParams.get('v') ?? '') : '';
+  }
+  if (!/^[\w-]{11}$/.test(id)) return null;
+  const t = u.searchParams.get('t') ?? u.searchParams.get('start') ?? '';
+  const tm = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/.exec(t);
+  const start = tm && t ? (Number(tm[1] || 0) * 3600 + Number(tm[2] || 0) * 60 + Number(tm[3] || 0)) : 0;
+  return { id, start: Math.min(start, 86_400) };
+}
+
+const youtubeEmbed = (id: string, start: number, title: string) =>
+  `<figure class="yt-embed my-6"><div class="yt-frame"><iframe src="https://www.youtube-nocookie.com/embed/${id}?rel=0${start ? `&amp;start=${start}` : ''}" title="${esc(title || 'YouTube video')}" loading="lazy" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div></figure>`;
+
+/** A line that is only a YouTube link (bare, or as [text](link)) becomes a player. */
+function embedLine(line: string): string | null {
+  const t = line.trim();
+  const md = /^\[([^\]]*)\]\((\S+?)\)$/.exec(t);
+  const url = md ? md[2] : /^https?:\/\/\S+$/.test(t) ? t : '';
+  if (!url) return null;
+  const yt = youtubeId(url);
+  return yt ? youtubeEmbed(yt.id, yt.start, md?.[1] ?? '') : null;
+}
+
+/** Turn bare https:// addresses into links, but never inside links/code/images already built. */
+function autolink(html: string): string {
+  return html
+    .split(/(<a [^>]*>.*?<\/a>|<code[^>]*>.*?<\/code>|<img[^>]*>)/)
+    .map((seg, i) => {
+      if (i % 2) return seg;
+      return seg.replace(/(^|[\s(])(https?:\/\/[^\s<]+)/g, (_m, pre: string, url: string) => {
+        let u = url;
+        let tail = '';
+        const t = /(?:[.,;:!?)]|&quot;|&#39;|&gt;)+$/.exec(u);
+        if (t) { tail = t[0]; u = u.slice(0, -tail.length); }
+        if (!u) return _m;
+        return `${pre}<a href="${safeHref(u)}" class="text-[var(--primary)] underline hover:opacity-80 break-words" target="_blank" rel="noopener noreferrer">${u}</a>${tail}`;
+      });
+    })
+    .join('');
+}
+
 function inline(raw: string): string {
   let s = esc(raw);
   // images first (so the link rule doesn't eat them)
@@ -30,8 +80,10 @@ function inline(raw: string): string {
   });
   s = s.replace(/`([^`]+)`/g, '<code class="bg-[var(--border)] px-1.5 py-0.5 rounded text-sm font-mono text-[var(--primary)]">$1</code>');
   s = s.replace(/\*\*(.+?)\*\*/g, '<strong class="font-bold">$1</strong>');
+  s = s.replace(/~~(.+?)~~/g, '<del>$1</del>');
+  s = s.replace(/==(.+?)==/g, '<mark class="bg-yellow-200/70 rounded px-1">$1</mark>');
   s = s.replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1<em>$2</em>');
-  return s;
+  return autolink(s);
 }
 
 const cells = (line: string) =>
@@ -47,6 +99,18 @@ export function renderMarkdown(src: string): string {
     if (!line.trim()) { i++; continue; }
 
     let m: RegExpExecArray | null;
+
+    if (/^```/.test(line.trim())) {
+      const buf: string[] = [];
+      i++;
+      while (i < lines.length && !/^```/.test(lines[i].trim())) buf.push(lines[i++]);
+      i++;
+      out.push(`<pre class="my-5 overflow-x-auto rounded-2xl bg-[var(--border)]/60 p-4 text-sm font-mono"><code>${esc(buf.join('\n'))}</code></pre>`);
+      continue;
+    }
+
+    const embed = embedLine(line);
+    if (embed) { out.push(embed); i++; continue; }
     if ((m = /^(#{2,4})\s+(.+?)\s*#*\s*$/.exec(line))) {
       const level = m[1].length;
       const cls =
@@ -62,14 +126,15 @@ export function renderMarkdown(src: string): string {
     // table: header row + separator row
     if (line.includes('|') && i + 1 < lines.length && /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(lines[i + 1])) {
       const head = cells(line);
+      const align = cells(lines[i + 1]).map((c) => (/^:-+:$/.test(c) ? 'center' : /-:$/.test(c) ? 'right' : 'left'));
       i += 2;
       const rows: string[][] = [];
       while (i < lines.length && lines[i].includes('|') && lines[i].trim()) rows.push(cells(lines[i++]));
       out.push(
         `<div class="overflow-x-auto my-6"><table class="w-full glass-card"><thead><tr class="bg-[var(--border)]/50">` +
-        head.map((c) => `<th class="text-left py-2 px-3 font-bold text-xs uppercase tracking-wider text-[var(--muted)]">${inline(c)}</th>`).join('') +
+        head.map((c, k) => `<th style="text-align:${align[k] ?? 'left'}" class="py-2 px-3 font-bold text-xs uppercase tracking-wider text-[var(--muted)]">${inline(c)}</th>`).join('') +
         `</tr></thead><tbody>` +
-        rows.map((r) => `<tr>${r.map((c) => `<td class="py-2 px-3 text-sm border-t border-[var(--border)]">${inline(c)}</td>`).join('')}</tr>`).join('') +
+        rows.map((r) => `<tr>${r.map((c, k) => `<td style="text-align:${align[k] ?? 'left'}" class="py-2 px-3 text-sm border-t border-[var(--border)]">${inline(c)}</td>`).join('')}</tr>`).join('') +
         `</tbody></table></div>`,
       );
       continue;
@@ -101,7 +166,8 @@ export function renderMarkdown(src: string): string {
     while (
       i < lines.length && lines[i].trim() &&
       !/^(#{2,4})\s+/.test(lines[i]) && !/^\s*[-*]\s+/.test(lines[i]) && !/^\s*\d+[.)]\s+/.test(lines[i]) &&
-      !/^\s*>/.test(lines[i]) && !/^(-{3,}|\*{3,})\s*$/.test(lines[i])
+      !/^\s*>/.test(lines[i]) && !/^(-{3,}|\*{3,})\s*$/.test(lines[i]) &&
+      !/^```/.test(lines[i].trim()) && !embedLine(lines[i])
     ) buf.push(lines[i++]);
     out.push(`<p class="text-[var(--text)] leading-[1.8] mb-5 text-[17px] sm:text-base">${inline(buf.join(' '))}</p>`);
   }

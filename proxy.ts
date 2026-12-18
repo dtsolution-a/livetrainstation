@@ -14,7 +14,7 @@ function csp(nonce: string) {
     `img-src 'self' data: blob: https:`,
     `font-src 'self' data: https://fonts.gstatic.com`,
     `connect-src 'self' https://challenges.cloudflare.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://*.clarity.ms`,
-    `frame-src https://challenges.cloudflare.com https://www.googletagmanager.com`,
+    `frame-src https://challenges.cloudflare.com https://www.googletagmanager.com https://www.youtube-nocookie.com`,
     `object-src 'none'`,
     `base-uri 'self'`,
     `form-action 'self'`,

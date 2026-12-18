@@ -1,11 +1,11 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { api, errMsg } from './api';
 import { useAuth } from './AdminShell';
 import MediaPicker from './MediaPicker';
-import { renderMarkdown } from '@/lib/markdown';
+import { renderMarkdown, youtubeId } from '@/lib/markdown';
 import { LANGS, type Lang } from '@/lib/langs';
 
 interface Text { title: string; excerpt: string; content: string; seoTitle: string; seoDescription: string }
@@ -48,6 +48,77 @@ export default function PostEditor({ id }: { id?: string }) {
   const langName = LANGS.find((l) => l.code === lang)!;
   const setT = <K extends keyof Text>(k: K, v: string) => setTexts((p) => ({ ...p, [lang]: { ...p[lang], [k]: v } }));
   const set = <K extends keyof PostForm>(k: K, v: PostForm[K]) => setF((p) => ({ ...p, [k]: v }));
+  const ta = useRef<HTMLTextAreaElement>(null);
+
+  /** Replace [start,end) of the article with [text] and select [selStart,selEnd) (offsets inside text). */
+  const splice = (start: number, end: number, text: string, selStart: number, selEnd: number) => {
+    const v = t.content;
+    setT('content', v.slice(0, start) + text + v.slice(end));
+    requestAnimationFrame(() => { const el = ta.current; if (el) { el.focus(); el.setSelectionRange(start + selStart, start + selEnd); } });
+  };
+  const sel = () => { const el = ta.current!; return { a: el.selectionStart, b: el.selectionEnd, text: t.content.slice(el.selectionStart, el.selectionEnd) }; };
+
+  /** **bold**, *italic*, ~~strike~~, ==highlight==, `code`: toggles when already wrapped. */
+  const wrap = (mark: string, placeholder: string) => {
+    const { a, b, text } = sel();
+    const v = t.content;
+    if (a >= mark.length && v.slice(a - mark.length, a) === mark && v.slice(b, b + mark.length) === mark) {
+      splice(a - mark.length, b + mark.length, text, 0, text.length); // unwrap
+      return;
+    }
+    const inner = text || placeholder;
+    splice(a, b, mark + inner + mark, mark.length, mark.length + inner.length);
+  };
+  /** Start every selected line with [prefix] (headings, lists, quotes). */
+  const prefixLines = (prefix: string | ((n: number) => string)) => {
+    const { a, b } = sel();
+    const v = t.content;
+    const from = v.lastIndexOf('\n', a - 1) + 1;
+    const nl = v.indexOf('\n', b);
+    const to = nl === -1 ? v.length : nl;
+    const lines = (v.slice(from, to) || 'Text').split('\n').map((l, n) => (typeof prefix === 'function' ? prefix(n) : prefix) + l.replace(/^(#{1,4}\s+|[-*]\s+|\d+[.)]\s+|>\s?)/, ''));
+    const out = lines.join('\n');
+    splice(from, to, out, 0, out.length);
+  };
+  /** Put a block on its own paragraph(s). */
+  const block = (text: string, selStart = text.length, selEnd = text.length) => {
+    const { a, b } = sel();
+    const v = t.content;
+    const before = a === 0 ? '' : v.slice(0, a).endsWith('\n\n') ? '' : v.slice(0, a).endsWith('\n') ? '\n' : '\n\n';
+    const after = v.slice(b).startsWith('\n\n') || b >= v.length ? '\n\n' : '\n\n';
+    splice(a, b, before + text + after, before.length + selStart, before.length + selEnd);
+  };
+  const addLink = () => {
+    const { a, b, text } = sel();
+    const typed = window.prompt('Link address (https://…)', /^https?:\/\//i.test(text) ? text : 'https://');
+    if (!typed || !/^(https?:\/\/|\/|mailto:|#)/i.test(typed.trim())) return;
+    const label = /^https?:\/\//i.test(text) ? 'link text' : text || 'link text';
+    splice(a, b, `[${label}](${typed.trim()})`, 1, 1 + label.length);
+  };
+  const addVideo = () => {
+    const url = window.prompt('YouTube video link (watch, youtu.be or shorts)');
+    if (!url) return;
+    if (!youtubeId(url)) { setError('That does not look like a YouTube link.'); return; }
+    setError('');
+    block(url.trim());
+  };
+  const addTable = () => block('| Column 1 | Column 2 | Column 3 |\n|---|---|---|\n| Cell | Cell | Cell |\n| Cell | Cell | Cell |', 2, 10);
+  const onKey = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+    const k = e.key.toLowerCase();
+    if (k === 'b') { e.preventDefault(); wrap('**', 'bold text'); }
+    else if (k === 'i') { e.preventDefault(); wrap('*', 'italic text'); }
+    else if (k === 'k') { e.preventDefault(); addLink(); }
+  };
+  // pasting a link while text is selected turns the selection into a link
+  const onPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const pasted = e.clipboardData.getData('text').trim();
+    const { a, b, text } = sel();
+    if (a !== b && /^https?:\/\/\S+$/i.test(pasted) && !text.includes('\n')) {
+      e.preventDefault();
+      splice(a, b, `[${text}](${pasted})`, 0, text.length + 4 + pasted.length);
+    }
+  };
 
   useEffect(() => {
     api<{ authors: { id: string; name: string }[] }>('/authors')
@@ -128,16 +199,39 @@ export default function PostEditor({ id }: { id?: string }) {
             <label className="a-field"><span>Title ({langName.name})</span><input className="a-in" lang={lang} value={t.title} onChange={(e) => setT('title', e.target.value)} maxLength={160} /></label>
             <label className="a-field"><span>Short summary (excerpt)</span><textarea className="a-ta" lang={lang} style={{ minHeight: 70 }} value={t.excerpt} onChange={(e) => setT('excerpt', e.target.value)} maxLength={400} /></label>
             <div className="a-head" style={{ marginBottom: 6 }}>
-              <span className="a-muted" style={{ fontWeight: 700, fontSize: 11, textTransform: 'uppercase' }}>Article (Markdown)</span>
+              <span className="a-muted" style={{ fontWeight: 700, fontSize: 11, textTransform: 'uppercase' }}>Article</span>
               <div className="a-actions">
-                <button type="button" className="a-btn sm" onClick={() => setPicker('inline')}>Insert image</button>
                 <button type="button" className="a-btn sm" onClick={() => setPreview((v) => !v)}>{preview ? 'Edit' : 'Preview'}</button>
               </div>
             </div>
+            {!preview && (
+              <div className="a-actions" style={{ flexWrap: 'wrap', gap: 4, marginBottom: 8 }} role="toolbar" aria-label="Formatting">
+                {([
+                  ['B', 'Bold (Ctrl+B)', () => wrap('**', 'bold text'), { fontWeight: 800 }],
+                  ['I', 'Italic (Ctrl+I)', () => wrap('*', 'italic text'), { fontStyle: 'italic' }],
+                  ['S', 'Strikethrough', () => wrap('~~', 'text'), { textDecoration: 'line-through' }],
+                  ['HL', 'Highlight', () => wrap('==', 'highlighted'), {}],
+                  ['H2', 'Heading', () => prefixLines('## '), {}],
+                  ['H3', 'Sub-heading', () => prefixLines('### '), {}],
+                  ['• List', 'Bullet list', () => prefixLines('- '), {}],
+                  ['1. List', 'Numbered list', () => prefixLines((n) => `${n + 1}. `), {}],
+                  ['" Quote', 'Quote', () => prefixLines('> '), {}],
+                  ['Link', 'Link (Ctrl+K)', addLink, {}],
+                  ['Table', 'Insert a table', addTable, {}],
+                  ['Image', 'Insert an image', () => setPicker('inline'), {}],
+                  ['▶ YouTube', 'Embed a YouTube video', addVideo, {}],
+                  ['—', 'Divider line', () => block('---'), {}],
+                  ['</>', 'Inline code', () => wrap('`', 'code'), { fontFamily: 'monospace' }],
+                ] as [string, string, () => void, React.CSSProperties][]).map(([label, title, run, style]) => (
+                  <button key={label} type="button" className="a-btn sm" title={title} aria-label={title} style={style}
+                    onMouseDown={(e) => e.preventDefault()} onClick={run}>{label}</button>
+                ))}
+              </div>
+            )}
             {preview
               ? <article style={{ minHeight: 300 }} dangerouslySetInnerHTML={{ __html: renderMarkdown(t.content) }} />
-              : <textarea className="a-ta mono" lang={lang} value={t.content} onChange={(e) => setT('content', e.target.value)} placeholder={'## Heading\n\nParagraph with **bold**, [a link](https://…) and\n\n- bullet\n- list\n\n| A | B |\n|---|---|\n| 1 | 2 |'} />}
-            <small className="a-muted">Supports ## / ### headings, **bold**, *italic*, lists, tables, quotes, links and images. Raw HTML is never rendered.</small>
+              : <textarea ref={ta} className="a-ta mono" lang={lang} style={{ minHeight: 360 }} value={t.content} onKeyDown={onKey} onPaste={onPaste} onChange={(e) => setT('content', e.target.value)} placeholder={'Write here. Select text and use the buttons above for bold, italic, links, tables…'} />}
+            <small className="a-muted">Select text, then use the buttons (or Ctrl+B / Ctrl+I / Ctrl+K). Paste a link over selected text to link it. A YouTube link on its own line becomes a video player; web addresses become clickable. Raw HTML is never rendered.</small>
           </div>
         </div>
 
