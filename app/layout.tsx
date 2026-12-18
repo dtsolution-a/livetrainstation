@@ -30,6 +30,18 @@ export async function generateMetadata(): Promise<Metadata> {
     title: base.title ?? "Live Train Station — Live Train Tracking & PNR Status",
     keywords: "live train status, PNR status, train search, Indian railways, IRCTC, train tracking",
     applicationName: s.seo.siteName,
+    // Stable, un-hashed URLs; Google wants a square favicon in multiples of 48px.
+    icons: {
+      icon: [
+        { url: "/favicon.ico", sizes: "48x48" },
+        { url: "/icons/favicon-48.png", sizes: "48x48", type: "image/png" },
+        { url: "/icons/favicon-96.png", sizes: "96x96", type: "image/png" },
+        { url: "/icons/favicon-144.png", sizes: "144x144", type: "image/png" },
+        { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+      ],
+      shortcut: "/favicon.ico",
+      apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+    },
     verification: {
       google: s.seo.googleVerification || undefined,
       other: s.seo.bingVerification ? { "msvalidate.01": s.seo.bingVerification } : undefined,
